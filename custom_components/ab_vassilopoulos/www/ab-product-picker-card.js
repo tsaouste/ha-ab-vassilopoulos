@@ -1299,9 +1299,14 @@ class ABProductPickerCard extends HTMLElement {
     pickerStatus.hidden = true;
     button.disabled = true;
     try {
-      await this._hass.callService("ab_vassilopoulos", "add_products", {
-        entity_id: this._config?.todo_entity,
-        products: selected,
+      await this._hass.callWS({
+        type: "call_service",
+        domain: "ab_vassilopoulos",
+        service: "add_products",
+        service_data: {
+          entity_id: this._config?.todo_entity,
+          products: selected,
+        },
       });
       this.shadowRoot.querySelector("#picker").close();
       const totalQuantity = selected.reduce((total, product) => total + product.quantity, 0);
