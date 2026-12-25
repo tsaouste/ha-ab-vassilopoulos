@@ -94,5 +94,55 @@
         "name": "AB shopping list"
       }
     }
+  },
+  "exceptions": {
+    "conflicting_products": {
+      "message": "Enter either a product name or code, or a list of products."
+    },
+    "missing_product": {
+      "message": "Enter a product name or code."
+    },
+    "invalid_product": {
+      "message": "The product data is invalid."
+    },
+    "missing_product_name": {
+      "message": "The product name is missing."
+    },
+    "invalid_product_code": {
+      "message": "The product code is invalid."
+    },
+    "invalid_quantity": {
+      "message": "The quantity is invalid."
+    },
+    "quantity_range": {
+      "message": "The quantity must be between 1 and 99."
+    },
+    "missing_account": {
+      "message": "Select an AB account shopping list."
+    },
+    "invalid_account": {
+      "message": "The selected list does not belong to an AB account."
+    },
+    "account_unavailable": {
+      "message": "The selected AB account is unavailable."
+    },
+    "ambiguous_product": {
+      "message": "Several products have this name. Use the AB product code."
+    },
+    "product_not_found": {
+      "message": "No exact match for \"{name}\". Use the AB product code."
+    },
+    "ab_service_error": {
+      "message": "AB could not complete the request. Check the integration log for details."
+    },
+    "ab_timeout": {
+      "message": "The AB request timed out. Try again later."
+    },
+    "ab_authentication": {
+      "message": "The AB session has expired. Reconnect the AB account."
+    },
+    "ab_connection": {
+      "message": "Could not connect to AB. Check the connection and try again."
+    }
   }
 }
