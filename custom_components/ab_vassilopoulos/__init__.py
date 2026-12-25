@@ -177,7 +177,12 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         DOMAIN,
         "add_products",
         async_add_products,
-        schema=vol.Schema({}, extra=vol.ALLOW_EXTRA),
+        schema=vol.Schema(
+            {
+                vol.Required("products"): vol.Any([dict], dict),
+                vol.Optional("entity_id"): cv.entity_id,
+            }
+        ),
     )
     await hass.http.async_register_static_paths(
         [
@@ -190,9 +195,9 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     )
     # Load the custom picker automatically in the frontend. This avoids the
     # "Custom element not found" error caused by a missing Lovelace resource.
-    add_extra_js_url(hass, "/ab_vassilopoulos/ab-product-picker-card.js?v=1.0.0")
-    add_extra_js_url(hass, "/ab_vassilopoulos/ab-offers-card.js?v=1.0.0")
-    add_extra_js_url(hass, "/ab_vassilopoulos/ab-plus-card.js?v=1.0.0")
+    add_extra_js_url(hass, "/ab_vassilopoulos/ab-product-picker-card.js?v=1.3.4")
+    add_extra_js_url(hass, "/ab_vassilopoulos/ab-offers-card.js?v=1.3.4")
+    add_extra_js_url(hass, "/ab_vassilopoulos/ab-plus-card.js?v=1.3.4")
     return True
 
 
