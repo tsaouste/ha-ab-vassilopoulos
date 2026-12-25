@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.4
+
+- Fixes product additions from the picker and offers cards by explicitly validating the service payload and sending it through WebSocket.
+
 ## 1.3.3
 
 - Fixes a trailing comma in the English and Greek translation files after removing the ETA sensor.
