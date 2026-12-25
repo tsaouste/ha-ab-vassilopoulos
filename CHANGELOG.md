@@ -1,8 +1,13 @@
 # Changelog
 
+## 1.3.5
+
+- Simplifies the add products action form and translates service errors.
+- Supports product codes and faster name lookup in the action.
+
 ## 1.3.4
 
-- Fixes product additions from the picker and offers cards by explicitly validating the service payload and sending it through WebSocket.
+- Fixes product additions from the picker and offers cards by explicitly validating the service payload.
 
 ## 1.3.3
 
@@ -49,4 +54,3 @@
 - Adds account-specific AB Plus data and shopping-list entities.
 - Includes the combined shopping picker, AB offers browser, and AB Plus barcode dashboard cards.
 - Documents Marketplace installation, HACS fallback, account setup, and cookie handling.
-
