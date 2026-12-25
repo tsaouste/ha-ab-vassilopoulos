@@ -303,6 +303,12 @@ class ShoppingListItem:
 class ABApiError(Exception):
     """Raised when an API request fails."""
 
+    def __init__(self, message: str, *, translation_key: str | None = None,
+                 translation_placeholders: dict[str, str] | None = None) -> None:
+        super().__init__(message)
+        self.translation_key = translation_key
+        self.translation_placeholders = translation_placeholders or {}
+
 
 class ABVassilopoulosApi:
     """Async client for the AB Vassilopoulos web GraphQL API."""
@@ -768,7 +774,7 @@ class ABVassilopoulosApi:
         return codes
 
     async def search_products(
-        self, search_text: str, *, page_number: int = 0
+        self, search_text: str, *, page_number: int = 0, quick_lookup: bool = False
     ) -> dict[str, Any]:
         """Return one page of AB suggestions with pagination information."""
         search_text = search_text.strip()
@@ -777,13 +783,18 @@ class ABVassilopoulosApi:
 
         words = search_text.split()
         search_terms = [search_text]
-        if page_number == 0:
+        if page_number == 0 and not quick_lookup:
             search_terms.extend(
                 " ".join(words[:word_count])
                 for word_count in range(len(words) - 1, 0, -1)
             )
         for search_term in dict.fromkeys(search_terms):
-            for lang in LANG_CANDIDATES:
+            langs = LANG_CANDIDATES
+            if quick_lookup:
+                preferred = getattr(self, "_product_search_lang", None)
+                if preferred:
+                    langs = tuple(dict.fromkeys((preferred, *LANG_CANDIDATES)))
+            for lang in langs:
                 try:
                     result = await self._auth.graphql(
                         PRODUCT_SEARCH_QUERY,
@@ -810,6 +821,11 @@ class ABVassilopoulosApi:
 
                 search_result = result.get("productSearch") or {}
                 products = search_result.get("products") or []
+                # Remember the accepted locale for subsequent exact lookups.
+                self._product_search_lang = lang
+                if quick_lookup and not products:
+                    return {"products": [], "page": page_number, "has_more": False,
+                            "query": search_term, "total_results": 0}
                 suggestions = [
                     {
                         "code": str(product["code"]),
@@ -857,31 +873,49 @@ class ABVassilopoulosApi:
                 )
 
     async def _find_exact_product_code(self, search_text: str) -> str:
-        """Resolve a product, retrying search with shorter title prefixes."""
-        page = await self.search_products(search_text)
-        products = page["products"]
-        while page["has_more"]:
-            page = await self.search_products(
-                page["query"], page_number=page["page"] + 1
-            )
-            products.extend(page["products"])
-        exact_matches = [
-            product["code"]
-            for product in products
-            if _normalize_product_name(product["name"])
-            == _normalize_product_name(search_text)
-        ]
-        if len(exact_matches) == 1:
-            return exact_matches[0]
+        """Resolve a code directly or find an exact product name with few requests."""
+        search_text = search_text.strip()
+        if re.fullmatch(r"[0-9]+", search_text):
+            return search_text
 
-        suggestions = list(dict.fromkeys(product["name"] for product in products))[:5]
-        if suggestions:
-            detail = " Προτάσεις: " + "; ".join(suggestions)
-        else:
-            detail = " Δεν βρέθηκαν προϊόντα με αυτή την αναζήτηση."
+        normalized = _normalize_product_name(search_text)
+        cache = getattr(self, "_product_code_cache", None)
+        if cache is None:
+            self._product_code_cache = cache = {}
+        if normalized in cache:
+            return cache[normalized]
+
+        # Try the full title first. If AB cannot search punctuation in the
+        # title, use the title without the brand separator, then a short prefix.
+        plain = re.sub(r"\s*\|\s*", " ", search_text)
+        queries = list(dict.fromkeys((plain, search_text, " ".join(plain.split()[:4]))))
+        found = {}
+        for query in queries:
+            if not query:
+                continue
+            page_number = 0
+            while True:
+                page = await self.search_products(query, page_number=page_number, quick_lookup=True)
+                for product in page["products"]:
+                    found[product["code"]] = product["name"]
+                matches = [code for code, name in found.items()
+                           if _normalize_product_name(name) == normalized]
+                if len(matches) > 1:
+                    raise ABApiError("Multiple products have the same name.", translation_key="ambiguous_product")
+                if matches:
+                    if len(cache) >= 128:
+                        cache.pop(next(iter(cache)))
+                    cache[normalized] = matches[0]
+                    return matches[0]
+                if not page["has_more"] or page_number >= 4:
+                    break
+                page_number += 1
+        suggestions = list(dict.fromkeys(found.values()))[:5]
+        detail = " Προτάσεις: " + "; ".join(suggestions) if suggestions else " Δεν βρέθηκαν προϊόντα."
         raise ABApiError(
-            f'Η ΑΒ δεν μπόρεσε να αντιστοιχίσει μοναδικά το προϊόν "{search_text}".'
-            f"{detail} Χρησιμοποίησε την πλήρη ονομασία ενός προϊόντος της ΑΒ."
+            f'No exact match for "{search_text}".',
+            translation_key="product_not_found",
+            translation_placeholders={"name": search_text},
         )
 
 
@@ -1265,4 +1299,3 @@ def _to_float(value: Any) -> float | None:
         return float(value)
     except (TypeError, ValueError):
         return None
-
