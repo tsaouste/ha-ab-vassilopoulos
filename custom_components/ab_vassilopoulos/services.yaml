@@ -80,12 +80,23 @@ add_products:
   name: Add products to cart
   description: Add selected AB products to the active cart and shopping list.
   fields:
-    products:
-      name: Products
-      description: Product entries containing code, name, and optional quantity.
+    product_name:
+      name: Product name or code
+      description: Enter the AB product code for faster addition, or the exact product name.
       required: false
       selector:
-        object:
+        text:
+    quantity:
+      name: Quantity
+      description: Number of units to add when using a product name or code.
+      required: false
+      default: 1
+      selector:
+        number:
+          min: 1
+          max: 99
+          step: 1
+          mode: box
     entity_id:
       name: AB account shopping list
       description: Select the account whose cart receives these products.
