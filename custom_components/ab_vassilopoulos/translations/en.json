@@ -99,9 +99,15 @@
       "online_orders": {
         "name": "AB active online orders",
         "state_attributes": {
-          "total_orders": { "name": "Total recent orders" },
-          "orders": { "name": "Recent orders" },
-          "latest_order": { "name": "Latest order" }
+          "total_orders": {
+            "name": "Total recent orders"
+          },
+          "orders": {
+            "name": "Recent orders"
+          },
+          "latest_order": {
+            "name": "Latest order"
+          }
         }
       },
       "order_status": {
@@ -113,15 +119,33 @@
           "delivered": "Delivered"
         },
         "state_attributes": {
-          "ab_status": { "name": "AB status code" },
-          "ab_status_display": { "name": "AB status display" },
-          "delivery_status": { "name": "Delivery status code" },
-          "created": { "name": "Order created" },
-          "total_items": { "name": "Different products" },
-          "total_unit_count": { "name": "Total units" },
-          "total_price": { "name": "Order total" },
-          "cancellable": { "name": "Can be cancelled" },
-          "amendable": { "name": "Can be amended" }
+          "ab_status": {
+            "name": "AB status code"
+          },
+          "ab_status_display": {
+            "name": "AB status display"
+          },
+          "delivery_status": {
+            "name": "Delivery status code"
+          },
+          "created": {
+            "name": "Order created"
+          },
+          "total_items": {
+            "name": "Different products"
+          },
+          "total_unit_count": {
+            "name": "Total units"
+          },
+          "total_price": {
+            "name": "Order total"
+          },
+          "cancellable": {
+            "name": "Can be cancelled"
+          },
+          "amendable": {
+            "name": "Can be amended"
+          }
         }
       }
     },
@@ -130,6 +154,71 @@
         "name": "AB shopping list"
       }
     }
+  },
+  "services": {
+    "add_products": {
+      "name": "Add products to cart",
+      "description": "Add products to the AB cart.",
+      "fields": {
+        "product_name": {
+          "name": "Product name or code",
+          "description": "Enter the AB product code for faster addition, or the exact product name."
+        },
+        "quantity": {
+          "name": "Quantity",
+          "description": "Number of units to add when using a product name or code."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "conflicting_products": {
+      "message": "Enter either a product name or code, or a list of products."
+    },
+    "missing_product": {
+      "message": "Enter a product name or code."
+    },
+    "invalid_product": {
+      "message": "The product data is invalid."
+    },
+    "missing_product_name": {
+      "message": "The product name is missing."
+    },
+    "invalid_product_code": {
+      "message": "The product code is invalid."
+    },
+    "invalid_quantity": {
+      "message": "The quantity is invalid."
+    },
+    "quantity_range": {
+      "message": "The quantity must be between 1 and 99."
+    },
+    "missing_account": {
+      "message": "Select an AB account shopping list."
+    },
+    "invalid_account": {
+      "message": "The selected list does not belong to an AB account."
+    },
+    "account_unavailable": {
+      "message": "The selected AB account is unavailable."
+    },
+    "ambiguous_product": {
+      "message": "Several products have this name. Use the AB product code."
+    },
+    "product_not_found": {
+      "message": "No exact match for \"{name}\". Use the AB product code."
+    },
+    "ab_service_error": {
+      "message": "AB could not complete the request. Check the integration log for details."
+    },
+    "ab_timeout": {
+      "message": "The AB request timed out. Try again later."
+    },
+    "ab_authentication": {
+      "message": "The AB session has expired. Reconnect the AB account."
+    },
+    "ab_connection": {
+      "message": "Could not connect to AB. Check the connection and try again."
+    }
   }
 }
-
