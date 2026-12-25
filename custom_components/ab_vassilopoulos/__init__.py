@@ -28,6 +28,30 @@ type ABConfigEntry = ConfigEntry[ABVassilopoulosCoordinator]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
+def _service_error(key: str, **placeholders: str) -> HomeAssistantError:
+    """Return a message translated by Home Assistant."""
+    return HomeAssistantError(
+        translation_domain=DOMAIN,
+        translation_key=key,
+        translation_placeholders=placeholders or None,
+    )
+
+
+def _api_service_error(err: Exception) -> HomeAssistantError:
+    """Translate common AB failures without exposing response bodies."""
+    key = getattr(err, "translation_key", None)
+    if key:
+        return _service_error(key, **getattr(err, "translation_placeholders", {}))
+    detail = str(err).casefold()
+    if "timed out" in detail or "timeout" in detail:
+        return _service_error("ab_timeout")
+    if "unauthenticated" in detail or "http 401" in detail or "invalid access token" in detail:
+        return _service_error("ab_authentication")
+    if "could not reach" in detail or "cannot connect" in detail:
+        return _service_error("ab_connection")
+    return _service_error("ab_service_error")
+
+
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     """Set up product search, offers, and custom-card support."""
     async def async_search_products(call: ServiceCall) -> ServiceResponse:
@@ -37,7 +61,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
                 call.data["query"], page_number=call.data["page"]
             )
         except ABApiError as err:
-            raise HomeAssistantError(str(err)) from err
+            raise _api_service_error(err) from err
         return result
 
     async def async_get_offers(call: ServiceCall) -> ServiceResponse:
@@ -53,7 +77,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
                 language=call.data["language"],
             )
         except ABApiError as err:
-            raise HomeAssistantError(str(err)) from err
+            raise _api_service_error(err) from err
 
     async def async_get_loyalty_card(call: ServiceCall) -> ServiceResponse:
         """Fetch the active AB Plus card only when the dashboard requests it."""
@@ -66,7 +90,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
                 marker in error_text
                 for marker in ("UNAUTHENTICATED", "INVALID ACCESS TOKEN", "PENDING_TOKEN_REFRESH")
             ):
-                raise HomeAssistantError(str(err)) from err
+                raise _api_service_error(err) from err
             transient_error = any(
                 marker in error_text
                 for marker in (
@@ -83,7 +107,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             cached_card = coordinator.config_entry.data.get(CONF_LOYALTY_CARD_CACHE)
             if transient_error and isinstance(cached_card, dict) and cached_card.get("card_number"):
                 return {**cached_card, "cached": True}
-            raise HomeAssistantError(str(err)) from err
+            raise _api_service_error(err) from err
 
         entry_data = coordinator.config_entry.data
         if entry_data.get(CONF_LOYALTY_CARD_CACHE) != card:
@@ -97,6 +121,15 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         """Add the selected product codes in one batch and refresh once."""
         coordinator = _get_coordinator(hass, call.data.get("entity_id"))
         products = call.data.get("products")
+        product_name = call.data.get("product_name")
+        if product_name:
+            if products:
+                raise _service_error("conflicting_products")
+            value = product_name.strip()
+            product = {"name": value, "quantity": call.data.get("quantity", 1)}
+            if value.isascii() and value.isdigit():
+                product["code"] = value
+            products = [product]
         if isinstance(products, dict):
             if isinstance(products.get("products"), list):
                 products = products["products"]
@@ -105,29 +138,29 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             elif products and all(isinstance(item, dict) for item in products.values()):
                 products = list(products.values())
         if not isinstance(products, list) or not products:
-            raise HomeAssistantError("Επίλεξε τουλάχιστον ένα προϊόν για προσθήκη.")
+            raise _service_error("missing_product")
 
         try:
             for product in products:
                 if not isinstance(product, dict):
-                    raise HomeAssistantError("Μη έγκυρα δεδομένα προϊόντος.")
+                    raise _service_error("invalid_product")
                 code = product.get("code")
                 name = product.get("name")
-                if not isinstance(code, str) or not code.strip():
-                    raise HomeAssistantError("Λείπει ο κωδικός προϊόντος.")
                 if not isinstance(name, str) or not name.strip():
-                    raise HomeAssistantError("Λείπει το όνομα προϊόντος.")
+                    raise _service_error("missing_product_name")
+                if code is not None and (not isinstance(code, str) or not code.strip()):
+                    raise _service_error("invalid_product_code")
                 try:
                     quantity = int(product.get("quantity", 1))
                 except (TypeError, ValueError) as err:
-                    raise HomeAssistantError("Η ποσότητα δεν είναι έγκυρη.") from err
+                    raise _service_error("invalid_quantity") from err
                 if not 1 <= quantity <= 99:
-                    raise HomeAssistantError("Η ποσότητα πρέπει να είναι από 1 έως 99.")
+                    raise _service_error("quantity_range")
                 await coordinator.api.add_shopping_list_item(
-                    name.strip(), product_id=code.strip(), quantity=quantity
+                    name.strip(), product_id=code.strip() if code else None, quantity=quantity
                 )
         except ABApiError as err:
-            raise HomeAssistantError(str(err)) from err
+            raise _api_service_error(err) from err
         # The cart mutation is already complete. Refresh in the background so
         # a slow AB read cannot leave the picker waiting with its dialog open.
         hass.async_create_task(coordinator.async_request_refresh())
@@ -179,7 +212,9 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         async_add_products,
         schema=vol.Schema(
             {
-                vol.Required("products"): vol.Any([dict], dict),
+                vol.Optional("products"): vol.Any([dict], dict),
+                vol.Optional("product_name"): cv.string,
+                vol.Optional("quantity", default=1): vol.All(vol.Coerce(int), vol.Range(min=1, max=99)),
                 vol.Optional("entity_id"): cv.entity_id,
             }
         ),
@@ -195,9 +230,9 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     )
     # Load the custom picker automatically in the frontend. This avoids the
     # "Custom element not found" error caused by a missing Lovelace resource.
-    add_extra_js_url(hass, "/ab_vassilopoulos/ab-product-picker-card.js?v=1.3.4")
-    add_extra_js_url(hass, "/ab_vassilopoulos/ab-offers-card.js?v=1.3.4")
-    add_extra_js_url(hass, "/ab_vassilopoulos/ab-plus-card.js?v=1.3.4")
+    add_extra_js_url(hass, "/ab_vassilopoulos/ab-product-picker-card.js?v=1.3.5")
+    add_extra_js_url(hass, "/ab_vassilopoulos/ab-offers-card.js?v=1.3.5")
+    add_extra_js_url(hass, "/ab_vassilopoulos/ab-plus-card.js?v=1.3.5")
     return True
 
 
@@ -206,13 +241,13 @@ def _get_coordinator(
 ) -> ABVassilopoulosCoordinator:
     """Get the coordinator for the selected AB shopping-list entity."""
     if not entity_id:
-        raise HomeAssistantError("Επίλεξε λογαριασμό ΑΒ στις ρυθμίσεις της κάρτας.")
+        raise _service_error("missing_account")
     entity = er.async_get(hass).async_get(entity_id)
     if entity is None or entity.platform != DOMAIN or not entity.config_entry_id:
-        raise HomeAssistantError("Η επιλεγμένη λίστα δεν ανήκει σε λογαριασμό ΑΒ.")
+        raise _service_error("invalid_account")
     entry = hass.config_entries.async_get_entry(entity.config_entry_id)
     if entry is None or not (coordinator := getattr(entry, "runtime_data", None)):
-        raise HomeAssistantError("Ο επιλεγμένος λογαριασμός ΑΒ δεν είναι διαθέσιμος.")
+        raise _service_error("account_unavailable")
     return coordinator
 
 
@@ -236,4 +271,3 @@ async def async_unload_entry(hass: HomeAssistant, entry: ABConfigEntry) -> bool:
     if unload_ok:
         entry.runtime_data.async_stop_offer_scan()
     return unload_ok
-
