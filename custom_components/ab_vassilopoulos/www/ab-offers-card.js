@@ -582,7 +582,7 @@ class ABOffersCard extends HTMLElement {
     const text = this._text(); const selectedQuantity = this._quantities.get(item.code) || 1;
     button.disabled = true; button.textContent = text.adding;
     try {
-      await this._hass.callService("ab_vassilopoulos", "add_products", { entity_id: this._todoEntity(), products: [{ code: item.code, name: item.name, quantity: selectedQuantity }] });
+      await this._hass.callWS({ type: "call_service", domain: "ab_vassilopoulos", service: "add_products", service_data: { entity_id: this._todoEntity(), products: [{ code: item.code, name: item.name, quantity: selectedQuantity }] } });
       button.textContent = text.added;
     } catch (error) { button.textContent = error?.message || text.addFailed; }
     window.setTimeout(() => { if (button.isConnected) { button.textContent = text.add; button.disabled = false; } }, 2200);
